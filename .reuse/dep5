@@ -26,6 +26,7 @@ Files: Makefile
  go.sum
  .golangci.yml
  .semrel.yaml
+ renovate.json
  *.template
  .gitignore
  .gitignore.template
