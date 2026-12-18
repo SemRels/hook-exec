@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.12.2
+          version: v2.16.0
 
       - name: Run tests
         run: go test -v -coverprofile=coverage.txt ./...
