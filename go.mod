@@ -2,7 +2,7 @@ module github.com/SemRels/hook-exec
 
 go 1.25
 
-toolchain go1.25.0
+toolchain go1.27.5
 
 require github.com/stretchr/testify v1.12.1
 
