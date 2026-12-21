@@ -6,16 +6,50 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/SemRels/hook-exec/badge)](https://scorecard.dev/viewer/?uri=github.com/SemRels/hook-exec)
 [![REUSE status](https://api.reuse.software/badge/github.com/SemRels/hook-exec)](https://api.reuse.software/info/github.com/SemRels/hook-exec)
 
-Run a user-controlled shell command in any external-plugin phase supported by
+Runs a user-controlled shell command in any external-plugin phase supported by
 semrel: `condition`, `generator`, `pre-tag`, or `release`.
 
-## Recommended configuration
+This plugin is distributed as the standalone Go binary
+`semrel-plugin-hook-exec`. Semrel executes the binary as a subprocess, provides
+plugin configuration through `SEMREL_PLUGIN_*` environment variables, provides
+release context through `SEMREL_*` environment variables, reads standard output,
+and treats exit code `0` as success and any non-zero exit code as failure.
+Install the binary in `~/.semrel/plugins/` or anywhere on your `$PATH`.
+
+## Installation
+
+### Binary
+
+```bash
+go install github.com/SemRels/hook-exec/cmd/plugin@latest
+```
+
+### Docker
+
+Pre-built, multi-platform images (linux/amd64, linux/arm64) are published to the
+GitHub Container Registry on every release:
+
+```bash
+docker pull ghcr.io/semrels/hook-exec:latest
+```
+
+Images are signed with [cosign](https://github.com/sigstore/cosign) and include
+a full SBOM attestation. Verify the signature:
+
+```bash
+cosign verify ghcr.io/semrels/hook-exec:latest \
+  --certificate-identity-regexp 'https://github.com/SemRels/hook-exec/.github/workflows/container.yml.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+
+## Configuration
 
 Use an explicit phase and `cmd`:
 
 ```yaml
 plugins:
-  - uses: exec
+  - uses: "@semrel/hook-exec"
     phase: pre-tag
     args:
       cmd: ./scripts/build.sh
@@ -33,20 +67,35 @@ variables, so prefer this form:
 
 instead of inserting values into the shell command.
 
-## Arguments
+## Options
 
-| Argument | Environment variable | Description |
-|---|---|---|
-| `cmd` | `SEMREL_PLUGIN_CMD` | Command for the configured semrel phase |
-| `shell` | `SEMREL_PLUGIN_SHELL` | Shell executable; defaults to `sh` or `cmd` on Windows |
-| `cwd` | `SEMREL_PLUGIN_CWD` | Child working directory |
-| `env` | `SEMREL_PLUGIN_ENV` | YAML or JSON string map merged into the child environment |
-| `timeout` | `SEMREL_PLUGIN_TIMEOUT` | Go duration such as `30s` or `10m`; default `5m` |
-| `runInDryRun` | `SEMREL_PLUGIN_RUN_IN_DRY_RUN` | Execute even when `SEMREL_DRY_RUN=true` |
-| `phase` | `SEMREL_PLUGIN_PHASE` | Explicit phase for lifecycle-keyed commands |
+Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
+passes each entry to the plugin as the environment variable shown in the table,
+so you can also set that variable directly (for example in your CI environment)
+instead of using `args`.
+
+| Argument | Environment variable | Required | Description | Default |
+| --- | --- | --- | --- | --- |
+| `cmd` | `SEMREL_PLUGIN_CMD` | Optional | Command for the configured semrel phase. Required unless a lifecycle-keyed command is set. | None |
+| `verifyConditionsCmd` | `SEMREL_PLUGIN_VERIFY_CONDITIONS_CMD` | Optional | Lifecycle command for the `condition` phase. | None |
+| `generateNotesCmd` | `SEMREL_PLUGIN_GENERATE_NOTES_CMD` | Optional | Lifecycle command for the `generator` phase. | None |
+| `verifyReleaseCmd` | `SEMREL_PLUGIN_VERIFY_RELEASE_CMD` | Optional | Lifecycle command for the `pre-tag` phase, runs before `prepareCmd`. | None |
+| `prepareCmd` | `SEMREL_PLUGIN_PREPARE_CMD` | Optional | Lifecycle command for the `pre-tag` phase. | None |
+| `publishCmd` | `SEMREL_PLUGIN_PUBLISH_CMD` | Optional | Lifecycle command for the `release` phase, runs before `successCmd`. | None |
+| `successCmd` | `SEMREL_PLUGIN_SUCCESS_CMD` | Optional | Lifecycle command for the `release` phase. | None |
+| `phase` | `SEMREL_PLUGIN_PHASE` | Optional | Explicit phase for lifecycle-keyed commands (`condition`, `generator`, `pre-tag`, `release`). Falls back to `SEMREL_PHASE`. | Inferred if only one phase group is configured |
+| `shell` | `SEMREL_PLUGIN_SHELL` | Optional | Shell executable. | `sh`, or `cmd` on Windows |
+| `cwd` | `SEMREL_PLUGIN_CWD` | Optional | Working directory of the child process. | Current directory |
+| `env` | `SEMREL_PLUGIN_ENV` | Optional | YAML or JSON string map merged into the child environment. | None |
+| `timeout` | `SEMREL_PLUGIN_TIMEOUT` | Optional | Go duration such as `30s` or `10m`. Must be greater than zero. | 5m |
+| `runInDryRun` | `SEMREL_PLUGIN_RUN_IN_DRY_RUN` | Optional | Execute even when `SEMREL_DRY_RUN=true`. | false |
+
+`analyzeCommitsCmd` and `failCmd` are rejected with an explicit error, because
+semrel has no external `analyzer` phase and does not invoke plugins after a
+failed pipeline.
 
 The plugin invokes POSIX shells with `-c`, PowerShell with
-`-NoProfile -NonInteractive -Command`, and `cmd.exe` with `/D /S /C`.
+`-NoLogo -NoProfile -NonInteractive -Command`, and `cmd.exe` with `/D /S /C`.
 Non-zero exit codes and timeouts fail the plugin. On Unix, timeout cancellation
 terminates the shell process group so descendants do not continue running.
 
@@ -62,11 +111,11 @@ args:
 
 ## Lifecycle-keyed commands
 
-For compatibility with `@semantic-release/exec` terminology, the following
-keys can be used instead of `cmd`:
+For compatibility with `@semantic-release/exec` terminology, the following keys
+can be used instead of `cmd`:
 
 | Argument | semrel phase | Behavior |
-|---|---|---|
+| --- | --- | --- |
 | `verifyConditionsCmd` | `condition` | Gate the release |
 | `generateNotesCmd` | `generator` | Stdout becomes `SEMREL_CHANGELOG`; diagnostics belong on stderr |
 | `verifyReleaseCmd` | `pre-tag` | Runs before `prepareCmd` |
@@ -74,12 +123,8 @@ keys can be used instead of `cmd`:
 | `publishCmd` | `release` | Runs before `successCmd` |
 | `successCmd` | `release` | Post-publish success action |
 
-Set `args.phase` when the configuration contains commands for more than one
-phase. If exactly one phase group is present, hook-exec infers it.
-
-semrel currently has no external `analyzer` phase and does not invoke plugins
-after a failed pipeline. Consequently, `analyzeCommitsCmd` and `failCmd` are
-rejected with an explicit error rather than silently ignored.
+Set `phase` when the configuration contains commands for more than one phase. If
+exactly one phase group is present, hook-exec infers it.
 
 ## Output contract
 
@@ -102,9 +147,8 @@ variable whenever possible.
 
 ## Dry run
 
-<!-- This code has been partially generated by an AI. -->
-When `SEMREL_DRY_RUN=true`, commands are skipped by default. The preview
-reports their phase but redacts their contents, which may contain secrets. Set
+When `SEMREL_DRY_RUN=true`, commands are skipped by default. The preview reports
+their phase but redacts their contents, which may contain secrets. Set
 `runInDryRun: "true"` only for commands that are known to be read-only; those
 commands are actually executed and may produce output or side effects.
 
@@ -124,8 +168,8 @@ changes.
 ## Local development
 
 ```bash
-go test ./...
-go build ./cmd/plugin
+task test
+task build
 ```
 
 ## License
