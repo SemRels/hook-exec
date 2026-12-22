@@ -26,12 +26,12 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 
 	timeout, err := parseTimeout(getenv("SEMREL_PLUGIN_TIMEOUT"))
 	if err != nil {
-		fmt.Fprintln(stderr, "hook-exec:", err)
+		_, _ = fmt.Fprintln(stderr, "hook-exec:", err)
 		return 1
 	}
 	extraEnv, err := plugin.ParseEnvironment(getenv("SEMREL_PLUGIN_ENV"))
 	if err != nil {
-		fmt.Fprintln(stderr, "hook-exec:", err)
+		_, _ = fmt.Fprintln(stderr, "hook-exec:", err)
 		return 1
 	}
 	if extraEnv == nil {
@@ -90,7 +90,7 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 
 	ctx := context.Background()
 	if err := plugin.Execute(ctx, cfg, stdout, stderr); err != nil {
-		fmt.Fprintln(stderr, "hook-exec:", err)
+		_, _ = fmt.Fprintln(stderr, "hook-exec:", err)
 		return 1
 	}
 	return 0
