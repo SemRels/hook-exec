@@ -37,9 +37,24 @@ ARG VERSION=dev
 RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     task build
 
-# ── distroless release image ───────────────────────────────────────────────────
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+# ── debian release image ───────────────────────────────────────────────────
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+
+RUN apt-get update && \
+    apt-get -y --no-install-recommends install ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --system \
+        --gid 65532 \
+        nonroot && \
+    useradd --system \
+      --uid 65532 \
+      --gid 65532 \
+      --home-dir /home/nonroot \
+      --create-home \
+      --shell /usr/sbin/nologin \
+      nonroot
 
 COPY --from=build /src/bin/plugin /usr/local/bin/plugin
-USER nonroot
+USER 65532:65532
+WORKDIR /home/nonroot
 ENTRYPOINT ["/usr/local/bin/plugin"]
