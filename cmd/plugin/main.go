@@ -8,17 +8,29 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
 	plugin "github.com/SemRels/hook-exec/internal/plugin"
+	"github.com/SemRels/semrel-api/sdk"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "hook-exec"
+	pluginSchemaVersion = 1
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	os.Exit(run(os.Stdout, os.Stderr, os.Getenv))
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Hooks:          hooksServer{},
+	})
 }
 
 func run(stdout, stderr io.Writer, getenv func(string) string) int {
