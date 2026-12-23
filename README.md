@@ -143,11 +143,15 @@ exactly one phase group is present, hook-exec infers it.
 ## Release context and templates
 
 semrel sends the release context with every gRPC call. hook-exec exports it to
-the child as `SEMREL_VERSION`, `SEMREL_NEXT_VERSION`, `SEMREL_CURRENT_VERSION`,
-`SEMREL_TAG_NAME`, `SEMREL_BUMP`, `SEMREL_TAG_PREFIX`, `SEMREL_BRANCH`,
-`SEMREL_CHANGELOG`, `SEMREL_DRY_RUN`, `SEMREL_COMMITS`, `SEMREL_COMMIT_HASHES`,
-and `SEMREL_CONTRIBUTORS` (when set). The child otherwise inherits the
-environment of the semrel process.
+the child as `SEMREL_*` environment variables, the same ones the legacy plugin
+protocol provided: `SEMREL_VERSION`, `SEMREL_NEXT_VERSION`,
+`SEMREL_CURRENT_VERSION`, `SEMREL_TAG_NAME`, `SEMREL_BUMP`, `SEMREL_TAG_PREFIX`,
+`SEMREL_BRANCH`, `SEMREL_CHANGELOG`, `SEMREL_DRY_RUN`, `SEMREL_PHASE`,
+`SEMREL_COMMITS`, `SEMREL_COMMIT_HASHES`, `SEMREL_CONTRIBUTORS`,
+`SEMREL_REPOSITORY_URL`, `SEMREL_PACKAGE_NAME`, and `SEMREL_PACKAGE_PATH` (when
+set). Every plugin setting from `args` is exported as `SEMREL_PLUGIN_<KEY>`.
+The child otherwise inherits the environment of the semrel process, except
+the plugin handshake cookie `SEMREL_PLUGIN`.
 
 Commands also support standalone `${nextRelease.version}`,
 `${lastRelease.version}`, `${gitTag}`, `${tag}`, `${channel}`, `${branch}`, and

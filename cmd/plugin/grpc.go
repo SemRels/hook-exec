@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	semrelv1 "github.com/SemRels/semrel-api/api/gen/v1"
-	semrelplugin "github.com/SemRels/semrel-api/plugin"
 	"github.com/SemRels/semrel-api/sdk"
 )
 
@@ -27,13 +26,8 @@ type hooksServer struct {
 }
 
 func (hooksServer) OnSuccess(_ context.Context, req *semrelv1.OnSuccessRequest) (*semrelv1.OnSuccessResponse, error) {
-	// User commands inherit the process environment; drop the plugin magic
-	// cookie so a command that starts a semrel plugin binary does not make it
-	// serve gRPC.
-	_ = os.Unsetenv(semrelplugin.HandshakeConfig.MagicCookieKey)
-
 	var stdout, stderr bytes.Buffer
-	code := run(&stdout, io.MultiWriter(os.Stderr, &stderr), sdk.Getenv(req.GetCtx()))
+	code := runWithEnv(&stdout, io.MultiWriter(os.Stderr, &stderr), sdk.Getenv(req.GetCtx()), childEnv(req.GetCtx()))
 
 	resp := &semrelv1.OnSuccessResponse{Report: &semrelv1.ExecutionReport{Output: stdout.String()}}
 	if code != 0 {

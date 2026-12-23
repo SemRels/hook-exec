@@ -34,6 +34,12 @@ func main() {
 }
 
 func run(stdout, stderr io.Writer, getenv func(string) string) int {
+	return runWithEnv(stdout, stderr, getenv, nil)
+}
+
+// runWithEnv runs the configured command with baseEnv as the child
+// environment (nil means os.Environ()) before the plugin's overrides.
+func runWithEnv(stdout, stderr io.Writer, getenv func(string) string, baseEnv []string) int {
 	_, _ = fmt.Fprintf(stderr, "plugin_schema_version=%d\n", pluginSchemaVersion)
 
 	timeout, err := parseTimeout(getenv("SEMREL_PLUGIN_TIMEOUT"))
@@ -82,6 +88,7 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 		Shell:               getenv("SEMREL_PLUGIN_SHELL"),
 		WorkingDirectory:    getenv("SEMREL_PLUGIN_CWD"),
 		Environment:         extraEnv,
+		BaseEnvironment:     baseEnv,
 		Timeout:             timeout,
 		DryRun:              parseBool(getenv("SEMREL_DRY_RUN")),
 		RunInDryRun: parseBool(firstNonEmpty(

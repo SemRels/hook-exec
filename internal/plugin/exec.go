@@ -48,6 +48,9 @@ type Config struct {
 	DryRun              bool
 	RunInDryRun         bool
 	Template            TemplateData
+	// BaseEnvironment is the child environment before Environment is
+	// applied; nil means os.Environ().
+	BaseEnvironment []string
 }
 
 func ParseEnvironment(raw string) (map[string]string, error) {
@@ -109,7 +112,7 @@ func Execute(parent context.Context, cfg Config, stdout, stderr io.Writer) error
 	for _, rawCommand := range commands {
 		command := expandTemplate(rawCommand, cfg.Template, shell)
 		ctx, cancel := context.WithTimeout(parent, timeout)
-		err := runCommand(ctx, shell, command, cfg.WorkingDirectory, cfg.Environment, stdout, stderr)
+		err := runCommand(ctx, shell, command, cfg.WorkingDirectory, cfg.BaseEnvironment, cfg.Environment, stdout, stderr)
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
 		cancel()
 		if timedOut {
@@ -175,6 +178,7 @@ func runCommand(
 	shell string,
 	command string,
 	workingDirectory string,
+	baseEnvironment []string,
 	environment map[string]string,
 	stdout io.Writer,
 	stderr io.Writer,
@@ -203,7 +207,10 @@ func runCommand(
 		}
 		process.Dir = absolute
 	}
-	process.Env = mergeEnvironment(os.Environ(), environment)
+	if baseEnvironment == nil {
+		baseEnvironment = os.Environ()
+	}
+	process.Env = mergeEnvironment(baseEnvironment, environment)
 	return process.Run()
 }
 

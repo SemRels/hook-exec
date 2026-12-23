@@ -30,7 +30,7 @@ func TestPluginBinary(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("POSIX shell assertion")
 		}
-		p := sdktest.StartGRPC(t, bin, nil)
+		p := sdktest.StartGRPC(t, bin, map[string]string{"SEMREL_PLUGIN_TOKEN": "from-env"})
 		ctx := context.Background()
 
 		info, err := p.Metadata().GetInfo(ctx, &semrelv1.GetInfoRequest{})
@@ -52,6 +52,20 @@ func TestPluginBinary(t *testing.T) {
 		require.Equal(t, "notes for 1.4.0 dry=false cookie=unset", resp.GetReport().GetOutput())
 		_, err = os.Stat(marker)
 		require.NoError(t, err)
+
+		ctxResp, err := p.Hooks().OnSuccess(ctx, &semrelv1.OnSuccessRequest{Ctx: &semrelv1.ReleaseContext{
+			Version:   "1.4.0",
+			TagName:   "v1.4.0",
+			Branch:    "main",
+			Changelog: "- added grpc",
+			Phase:     "release",
+			Config: map[string]string{
+				"cmd":      `printf '%s|%s|%s|%s|%s|%s|%s|%s' "$SEMREL_VERSION" "$SEMREL_TAG_NAME" "$SEMREL_BRANCH" "$SEMREL_CHANGELOG" "$SEMREL_PHASE" "$SEMREL_PLUGIN_GREETING" "$SEMREL_PLUGIN_TOKEN" "${SEMREL_PLUGIN:-unset}"`,
+				"greeting": "hello",
+			},
+		}})
+		require.NoError(t, err)
+		require.Equal(t, "1.4.0|v1.4.0|main|- added grpc|release|hello|from-env|unset", ctxResp.GetReport().GetOutput())
 
 		dry, err := p.Hooks().OnSuccess(ctx, &semrelv1.OnSuccessRequest{Ctx: &semrelv1.ReleaseContext{
 			Version: "1.4.0",
