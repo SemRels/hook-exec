@@ -10,11 +10,11 @@ Runs a user-controlled shell command in any external-plugin phase supported by
 semrel: `condition`, `generator`, `pre-tag`, or `release`.
 
 This plugin is distributed as the standalone Go binary
-`semrel-plugin-hook-exec`. Semrel executes the binary as a subprocess, provides
-plugin configuration through `SEMREL_PLUGIN_*` environment variables, provides
-release context through `SEMREL_*` environment variables, reads standard output,
-and treats exit code `0` as success and any non-zero exit code as failure.
-Install the binary in `~/.semrel/plugins/` or anywhere on your `$PATH`.
+`semrel-plugin-hook-exec`. semrel starts the binary and talks to it over the
+semrel gRPC plugin protocol (see [Protocol](#protocol)); it runs as a hooks
+plugin and semrel calls `HooksPlugin.OnSuccess` in whichever phase the plugin
+is configured for. Install the binary in `~/.semrel/plugins/` or anywhere on
+your `$PATH`.
 
 ## Installation
 
@@ -77,10 +77,10 @@ instead of inserting values into the shell command.
 
 ## Options
 
-Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
-passes each entry to the plugin as the environment variable shown in the table,
-so you can also set that variable directly (for example in your CI environment)
-instead of using `args`.
+Every option can be set as an entry under `args` in `.semrel.yaml`. You can
+also set the environment variable shown in the table in the environment of the
+semrel process (for example as a CI secret) instead of using `args`; `args`
+take precedence over the environment variable.
 
 | Argument | Environment variable | Required | Description | Default |
 | --- | --- | --- | --- | --- |
@@ -107,8 +107,7 @@ The plugin invokes POSIX shells with `-c`, PowerShell with
 Non-zero exit codes and timeouts fail the plugin. On Unix, timeout cancellation
 terminates the shell process group so descendants do not continue running.
 
-`env` must be a string because semrel maps each `args` value to one environment
-variable:
+`env` must be a string because every `args` value is a string:
 
 ```yaml
 args:
@@ -136,16 +135,23 @@ exactly one phase group is present, hook-exec infers it.
 
 ## Output contract
 
-- Generator commands write generated notes to stdout. Core semrel captures that
-  stream and passes it to later plugins as `SEMREL_CHANGELOG`.
-- All other phases stream stdout and stderr to the user.
-- Plugin diagnostics and the schema handshake always use stderr.
+- The command's stdout is returned to semrel as the plugin output. In the
+  generator phase semrel uses it as the release notes and passes it to later
+  plugins as the changelog; in all other phases semrel shows it to the user.
+- The command's stderr and plugin diagnostics stream to the user via stderr.
 
 ## Release context and templates
 
-The child inherits `SEMREL_VERSION`, `SEMREL_CURRENT_VERSION`,
-`SEMREL_TAG_NAME`, `SEMREL_BRANCH`, `SEMREL_BUMP`, `SEMREL_CHANGELOG`,
-`SEMREL_COMMITS`, and the other context values supplied by semrel.
+semrel sends the release context with every gRPC call. hook-exec exports it to
+the child as `SEMREL_*` environment variables, the same ones the legacy plugin
+protocol provided: `SEMREL_VERSION`, `SEMREL_NEXT_VERSION`,
+`SEMREL_CURRENT_VERSION`, `SEMREL_TAG_NAME`, `SEMREL_BUMP`, `SEMREL_TAG_PREFIX`,
+`SEMREL_BRANCH`, `SEMREL_CHANGELOG`, `SEMREL_DRY_RUN`, `SEMREL_PHASE`,
+`SEMREL_COMMITS`, `SEMREL_COMMIT_HASHES`, `SEMREL_CONTRIBUTORS`,
+`SEMREL_REPOSITORY_URL`, `SEMREL_PACKAGE_NAME`, and `SEMREL_PACKAGE_PATH` (when
+set). Every plugin setting from `args` is exported as `SEMREL_PLUGIN_<KEY>`.
+The child otherwise inherits the environment of the semrel process, except
+the plugin handshake cookie `SEMREL_PLUGIN`.
 
 Commands also support standalone `${nextRelease.version}`,
 `${lastRelease.version}`, `${gitTag}`, `${tag}`, `${channel}`, `${branch}`, and
@@ -155,7 +161,7 @@ variable whenever possible.
 
 ## Dry run
 
-When `SEMREL_DRY_RUN=true`, commands are skipped by default. The preview reports
+When semrel runs in dry-run mode, commands are skipped by default. The preview reports
 their phase but redacts their contents, which may contain secrets. Set
 `runInDryRun: "true"` only for commands that are known to be read-only; those
 commands are actually executed and may produce output or side effects.
@@ -179,6 +185,24 @@ changes.
 task test
 task build
 ```
+
+Call the plugin through semrel to try a command without a full release:
+
+```sh
+semrel plugin call ./bin/plugin --phase pre-tag --version 1.4.0 \
+  --arg cmd='echo "building $SEMREL_VERSION"'
+```
+
+Add `--dry-run` to see the redacted preview instead of running the command.
+
+## Protocol
+
+This plugin speaks only the semrel gRPC plugin protocol
+([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
+hashicorp/go-plugin) and requires semrel 0.33.0 or later. The legacy
+env/stdout/exit-code protocol is no longer supported. Running the binary
+directly prints a hint and exits with code 2; `plugin --version` prints the
+plugin version.
 
 ## License
 
